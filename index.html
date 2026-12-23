@@ -43,7 +43,7 @@
   .kopf { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: 14px 16px 12px; background: #0b0c10ee; backdrop-filter: blur(10px); }
   .kopf div { display: flex; align-items: center; gap: 12px; }
   .kopf h2 { margin: 0; }
-  #start-zurueck, #plan-zurueck, #frei-zurueck { width: 44px; padding: 0; font-size: 1.3rem; }
+  #start-zurueck, #plan-zurueck { width: 44px; padding: 0; font-size: 1.3rem; }
   .balken { height: 6px; margin-top: 12px; border-radius: 99px; background: var(--flaeche); overflow: hidden; }
   #fortschritt { height: 100%; width: 0; background: var(--akzent); transition: width .3s; }
 
@@ -90,12 +90,9 @@
   .raster button { min-height: 40px; padding: 0; border-radius: 12px; background: transparent; font-weight: 500; }
   .raster button.trainiert { background: var(--akzent); color: #101300; font-weight: 800; }
   .raster button.gewaehlt { outline: 2px solid var(--text); }
-  #suche { width: 100%; text-align: left; font-weight: 500; }
-  #treffer button { display: block; width: 100%; margin-top: 6px; text-align: left; font-weight: 500; }
   .bild { display: block; width: 100%; height: auto; border-radius: 24px; margin: 8px 0 16px; }
-  .zweit { background: transparent; border: 1px solid var(--akzent); color: var(--akzent); }
-  #name { width: 100%; text-align: left; margin-bottom: 10px; }
   .raster button svg { display: block; width: 20px; height: 10px; margin: 2px auto 0; fill: currentColor; }
+  .zweit { background: transparent; border: 1px solid var(--akzent); color: var(--akzent); }
 </style>
 </head>
 <body>
@@ -133,7 +130,6 @@
   </div>
   <h2 id="titel"></h2>
   <ul id="plan"></ul>
-  <button id="leer" class="gross zweit">Leeres Training ohne Plan</button>
   <button id="alles">Alles zurücksetzen</button>
 </main>
 <main id="training" hidden>
@@ -143,16 +139,6 @@
   </div>
   <div id="tagesplan"></div>
   <button id="reset">Ausgeschlossene Übungen zurückholen</button>
-</main>
-<main id="frei" hidden>
-  <div class="kopf"><div><button id="frei-zurueck" aria-label="Zurück">‹</button><h2>Eigenes Training</h2></div></div>
-  <div class="karte">
-    <input id="name" aria-label="Name des Trainings" autocomplete="off">
-    <input id="suche" placeholder="Übung suchen, z. B. curl" autocomplete="off">
-    <div id="treffer"></div>
-  </div>
-  <div id="freiliste"></div>
-  <button id="frei-ende" class="beenden">Training beenden</button>
 </main>
 <div id="timer" hidden><strong id="zeit"></strong><button id="stopp">Pause beenden</button></div>
 <script src="uebungen.js"></script>
@@ -204,19 +190,18 @@ function startTyp(wochen, key) {
 function ansicht(training) {
   document.getElementById("start").hidden = training;
   document.getElementById("training").hidden = !training;
-  document.getElementById("frei").hidden = true;
   document.getElementById("home").hidden = true;
   window.scrollTo(0, 0);
 }
 function startseite() {
-  for (const id of ["start", "training", "frei"]) document.getElementById(id).hidden = true;
+  for (const id of ["start", "training"]) document.getElementById(id).hidden = true;
   document.getElementById("home").hidden = false;
   kalender();
   window.scrollTo(0, 0);
 }
 document.getElementById("zumplan").onclick = () => { zeichnen(); ansicht(false); };
 document.getElementById("plan-zurueck").onclick = startseite;
-document.getElementById("start-zurueck").onclick = () => { zeichnen(); ansicht(false); };
+document.getElementById("start-zurueck").onclick = () => { korrigieren = null; zeichnen(); ansicht(false); };
 
 function zeichnen() {
   document.getElementById("zurueck").className = versatz === 0 ? "aktiv" : "";
@@ -356,6 +341,7 @@ function taste(eltern, text, klasse, aktion) {
 }
 const kgText = kg => (kg === null || kg === undefined ? "Körpergewicht" : `${kg} kg`);
 
+let korrigieren = null; // beendetes Training, das gerade geändert wird
 let bearbeitet = null; // erledigter Satz, der gerade korrigiert wird
 
 // Aufwärmen: leichte Sätze nur bei der ersten Übung
@@ -473,16 +459,12 @@ function tagZeigen() {
     const marke = gewaehlt.li?.querySelector?.("strong");
     if (marke) marke.textContent = fertig ? `✓ ${typ}` : typ;
   };
-  if (beendet[datum]) {
+  if (beendet[datum] && korrigieren !== datum) {
     const karte = element(ziel, "div", "karte");
     element(karte, "h3", "", "Training beendet 💪");
     statistik(karte, datum, typ);
-    taste(karte, "Wieder öffnen", "klein", () => {
-      delete beendet[datum];
-      merken("beendet", beendet);
-      markieren(false);
-      tagZeigen();
-    });
+    taste(ziel, "Passt so", "gross", () => { zeichnen(); startseite(); });
+    taste(ziel, "Ändern", "gross zweit", () => { korrigieren = datum; tagZeigen(); window.scrollTo(0, 0); });
     return;
   }
   aufwaermen(ziel, datum, typ);
@@ -642,8 +624,9 @@ function tagZeigen() {
     taste(karte, "Besetzt", "klein", () => { getauscht[schluessel] = (getauscht[schluessel] || 0) + 1; merken("getauscht", getauscht); tagZeigen(); });
     taste(karte, "Gibt's nicht", "klein", () => { fehlt[u.id] = true; merken("fehlt", fehlt); tagZeigen(); });
   });
-  taste(ziel, "Training beenden", "beenden", () => {
-    beendet[datum] = `${heute()} ${uhrzeit()}`;
+  taste(ziel, beendet[datum] ? "Änderungen übernehmen" : "Training beenden", "beenden", () => {
+    beendet[datum] ||= `${heute()} ${uhrzeit()}`; // beim Ändern bleiben Tag und Uhrzeit
+    korrigieren = null;
     merken("beendet", beendet);
     merken("typen", { ...lesen("typen"), [datum]: typ });
     geschafft = null;
@@ -654,7 +637,7 @@ function tagZeigen() {
     window.scrollTo(0, 0);
   });
 }
-// ---- Verlauf und leeres Training ----
+// ---- Verlauf ----
 const isoTag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function heute() { return isoTag(new Date()); }
 function uhrzeit() { return new Date().toTimeString().slice(0, 5); }
@@ -719,81 +702,6 @@ function kalender() {
     }
   }
 }
-
-// Leeres Training: Übungen selbst hinzufügen, Sätze eintragen
-const freiDaten = () => ({ aktiv: [], fertig: [], ...lesen("frei") });
-function nameNachUhrzeit(stunde = new Date().getHours()) {
-  if (stunde >= 5 && stunde < 11) return "Morgentraining";
-  if (stunde >= 11 && stunde < 14) return "Mittagstraining";
-  if (stunde >= 14 && stunde < 18) return "Nachmittagstraining";
-  if (stunde >= 18 && stunde < 23) return "Abendtraining";
-  return "Nachttraining";
-}
-document.getElementById("name").oninput = e => merken("frei", { ...freiDaten(), name: e.target.value });
-function freiZeigen() {
-  const daten = freiDaten(), ziel = document.getElementById("freiliste");
-  document.getElementById("name").value = daten.name ?? nameNachUhrzeit();
-  ziel.innerHTML = "";
-  daten.aktiv.forEach((u, nr) => {
-    const karte = element(ziel, "div", "karte");
-    element(karte, "h3", "", uebungName(u.id));
-    u.saetze.forEach((x, i) => {
-      const zeile = element(karte, "div", "satz fertig");
-      element(zeile, "span", "", `Satz ${i + 1}: ${x.kg ? `${x.kg} kg` : "ohne Gewicht"} × ${x.wdh}`);
-      taste(zeile, "Löschen", "klein", () => { u.saetze.splice(i, 1); merken("frei", daten); freiZeigen(); });
-    });
-    const zeile = element(karte, "div", "satz");
-    const feld = (wert, einheit) => {
-      const l = element(zeile, "label", "");
-      const x = element(l, "input", "");
-      x.type = "number"; x.min = "0"; x.step = "0.5"; x.value = wert;
-      element(l, "span", "", ` ${einheit}`);
-      return x;
-    };
-    const letzter = u.saetze[u.saetze.length - 1];
-    const kg = feld(letzter?.kg ?? "", "kg"), wdh = feld(letzter?.wdh ?? "", "Wdh.");
-    taste(zeile, "+ Satz", "aktiv", () => {
-      if (!(Number(wdh.value) > 0)) { wdh.focus(); return; }
-      u.saetze.push({ kg: Number(kg.value) || null, wdh: Number(wdh.value) });
-      merken("frei", daten); freiZeigen();
-    });
-    taste(karte, "Übung entfernen", "klein", () => { daten.aktiv.splice(nr, 1); merken("frei", daten); freiZeigen(); });
-  });
-}
-document.getElementById("leer").onclick = () => {
-  document.getElementById("start").hidden = true;
-  document.getElementById("frei").hidden = false;
-  const daten = freiDaten();
-  if (!daten.aktiv.length) merken("frei", { ...daten, name: nameNachUhrzeit() });
-  window.scrollTo(0, 0);
-  freiZeigen();
-};
-document.getElementById("frei-zurueck").onclick = () => ansicht(false);
-document.getElementById("suche").oninput = e => {
-  const text = e.target.value.trim().toLowerCase(), treffer = document.getElementById("treffer");
-  treffer.innerHTML = "";
-  if (text.length < 2) return;
-  for (const u of UEBUNGEN.filter(u => `${u.name} ${u.gruppe}`.toLowerCase().includes(text)).slice(0, 8))
-    taste(treffer, `${u.name} (${u.gruppe})`, "", () => {
-      const daten = freiDaten();
-      daten.aktiv.push({ id: u.id, saetze: [] });
-      merken("frei", daten);
-      e.target.value = ""; treffer.innerHTML = "";
-      freiZeigen();
-    });
-};
-document.getElementById("frei-ende").onclick = () => {
-  const daten = freiDaten(), uebungen = daten.aktiv.filter(u => u.saetze.length);
-  if (!uebungen.length) { alert("Trag erst mindestens einen Satz ein."); return; }
-  daten.fertig.push({ tag: heute(), zeit: uhrzeit(), name: document.getElementById("name").value.trim() || nameNachUhrzeit(), uebungen });
-  delete daten.name;
-  daten.aktiv = [];
-  merken("frei", daten);
-  gewaehlterTag = heute();
-  monat = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  startseite();
-  document.getElementById("kalender").scrollIntoView();
-};
 
 // Löscht alle gespeicherten Daten der App, erst nach Rückfrage
 document.getElementById("alles").onclick = () => {
