@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#0e0f12">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trainingsplan</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0c10; --karte:#15171d; --flaeche:#1e2129; --rand:#2a2e38; --text:#f4f5f7; --leise:#8d93a1; --akzent:#c6f432; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--bg); }
+  body { font-family: -apple-system, system-ui, "Segoe UI", sans-serif; max-width: 440px; margin: 0 auto; padding: 0 16px 110px; color: var(--text);
+         background: radial-gradient(420px 260px at 80% -40px, #c6f43222, transparent) no-repeat, var(--bg); }
+  [hidden] { display: none !important; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 14px; background: var(--flaeche); color: var(--text); cursor: pointer; transition: transform .08s; }
+  button:active { transform: scale(.96); }
+  button:disabled { opacity: .5; }
+  .aktiv { background: var(--akzent) !important; color: #101300 !important; }
+  input, select { font: inherit; padding: 9px 10px; border: 1px solid var(--rand); border-radius: 12px; background: var(--bg); color: var(--text); }
+  input { width: 4.3em; text-align: center; font-weight: 700; }
+
+  header { padding: 28px 0 18px; }
+  header small { color: var(--akzent); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: .72rem; }
+  h1 { margin: 4px 0 0; font-size: 2rem; line-height: 1.1; letter-spacing: -.02em; }
+  h2 { font-size: 1.05rem; margin: 22px 0 10px; }
+  .feld { background: var(--karte); border: 1px solid var(--rand); border-radius: 22px; padding: 16px; }
+  .feld p { margin: 0 0 10px; color: var(--leise); font-size: .9rem; }
+  #auswahl { display: flex; gap: 8px; }
+  #auswahl button { flex: 1; font-size: 1.3rem; min-height: 54px; }
+  .wochen { display: flex; gap: 4px; margin-top: 18px; padding: 4px; background: var(--karte); border-radius: 18px; }
+  .wochen button { flex: 1; background: transparent; font-size: .8rem; padding: 8px; }
+
+  #plan { list-style: none; padding: 0; margin: 0; }
+  #plan li { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; padding: 16px; border-radius: 18px; background: var(--karte); border: 1px solid var(--rand); }
+  #plan li strong { padding: 4px 14px; border-radius: 99px; font-size: .8rem; }
+  #plan li.push { background: linear-gradient(100deg, #1b2b52, var(--karte) 70%); }
+  #plan li.pull { background: linear-gradient(100deg, #33204f, var(--karte) 70%); }
+  #plan li.push strong { background: #3b6df0; color: #fff; }
+  #plan li.pull strong { background: #8b4cf0; color: #fff; }
+  #plan li.pause { padding: 10px 16px; border-style: dashed; background: transparent; color: var(--leise); }
+  #plan li.heute { border: 2px solid var(--akzent); }
+
+  .kopf { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: 14px 16px 12px; background: #0b0c10ee; backdrop-filter: blur(10px); }
+  .kopf div { display: flex; align-items: center; gap: 12px; }
+  .kopf h2 { margin: 0; }
+  #start-zurueck { width: 44px; padding: 0; font-size: 1.3rem; }
+  .balken { height: 6px; margin-top: 12px; border-radius: 99px; background: var(--flaeche); overflow: hidden; }
+  #fortschritt { height: 100%; width: 0; background: var(--akzent); transition: width .3s; }
+
+  .karte { margin: 14px 0; padding: 14px; border-radius: 22px; background: var(--karte); border: 1px solid var(--rand); }
+  .karte h3 { margin: 0 0 2px; font-size: 1.05rem; }
+  .foto { display: block; width: calc(100% + 28px); height: 150px; margin: -14px -14px 12px; object-fit: cover; border-radius: 21px 21px 0 0; filter: saturate(.8); }
+  .info { margin: 0 0 8px; color: var(--leise); font-size: .84rem; }
+  .satz { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; padding: 9px 10px; border-radius: 14px; background: var(--flaeche); }
+  .satz.fertig { background: #14301f; }
+  .satz.verpasst { background: #361a1f; }
+  .satz.spaeter { color: var(--leise); background: transparent; border: 1px dashed var(--rand); }
+  .satz.bearbeiten { flex-wrap: wrap; justify-content: flex-start; }
+  .ja, .nein { min-width: 48px; color: #fff; font-size: 1.15rem; }
+  .ja { background: #1f9d4d; }
+  .nein { background: #d64545; }
+  .wertung { display: flex; gap: 6px; margin: 8px 0; }
+  .wertung button { flex: 1; padding: 10px 4px; }
+  .klein { min-height: 36px; padding: 6px 10px; background: transparent; color: var(--leise); font-size: .82rem; font-weight: 500; }
+  .satz .klein { min-height: 0; padding: 4px; }
+
+  .warm label { display: flex; gap: 10px; align-items: center; padding: 8px 0; }
+  .warm input { width: 22px; height: 22px; flex: none; accent-color: var(--akzent); }
+  .werte { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .werte div { padding: 12px; border-radius: 14px; background: var(--flaeche); }
+  .werte strong { display: block; font-size: 1.4rem; }
+  .werte span { color: var(--leise); font-size: .78rem; }
+  .koerper { display: block; width: 100%; margin: 8px 0; }
+  .koerper .haut { fill: #2a2d34; }
+  .koerper .m { fill: #3f434d; }
+  .koerper .m.an { fill: var(--akzent); }
+  .koerper text { fill: var(--leise); font-size: 11px; text-anchor: middle; }
+
+  .beenden, #alles, #reset { display: block; width: 100%; margin: 18px 0 0; }
+  .beenden { min-height: 56px; background: var(--akzent); color: #101300; font-size: 1.05rem; }
+  #alles { margin-top: 32px; background: transparent; border: 1px solid #5b262b; color: #ff9d9d; }
+  #reset { background: transparent; color: var(--leise); font-weight: 500; font-size: .85rem; }
+  #timer { position: fixed; z-index: 3; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(408px, calc(100% - 24px));
+           display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 12px 20px; border-radius: 20px; background: var(--akzent); color: #101300; font-size: 1.25rem; box-shadow: 0 8px 30px #000a; }
+  #timer button { background: #101300; color: #fff; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main id="start">
+  <header>
+    <small>Push · Pull · Pause</small>
+    <h1>Dein Trainingsplan</h1>
+  </header>
+  <div class="feld">
+    <p>Wie viele Tage willst du trainieren?</p>
+    <div id="auswahl"></div>
+  </div>
+  <div class="wochen">
+    <button id="zurueck">Diese Woche</button>
+    <button id="weiter">Nächste Woche</button>
+  </div>
+  <h2 id="titel"></h2>
+  <ul id="plan"></ul>
+  <button id="alles">Alles zurücksetzen</button>
+</main>
+<main id="training" hidden>
+  <div class="kopf">
+    <div><button id="start-zurueck" aria-label="Zurück">‹</button><h2 id="tagtitel"></h2></div>
+    <div class="balken"><div id="fortschritt"></div></div>
+  </div>
+  <div id="tagesplan"></div>
+  <button id="reset">Ausgeschlossene Übungen zurückholen</button>
+</main>
+<div id="timer" hidden><strong id="zeit"></strong><button id="stopp">Pause beenden</button></div>
+<script src="uebungen.js"></script>
+<script>
+// Trainingstage je Anzahl (0 = Montag). Nach zwei Tagen folgt eine Pause.
+const TAGE = { 1: [0], 2: [0, 1], 3: [0, 1, 3], 4: [0, 1, 3, 4] };
+const NAMEN = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+let gewaehlt = null; // { datum, name, typ, nr }
+let versatz = 0; // 0 = diese Woche, 1 = nächste Woche
+
+function laden() {
+  try { return JSON.parse(localStorage.getItem("wochen")) || {}; }
+  catch { return {}; }
+}
+function speichern(wochen) {
+  try { localStorage.setItem("wochen", JSON.stringify(wochen)); } catch {}
+}
+
+// Datum des Montags als Schlüssel, z. B. "2026-12-21"
+function montag(versatzWochen) {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * versatzWochen);
+  const zwei = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+}
+
+// Datum des Tages i (0 = Montag) der Woche, z. B. "21.12."
+function tagDatum(versatzWochen, i, mitJahr) {
+  const d = new Date(montag(versatzWochen) + "T12:00:00");
+  d.setDate(d.getDate() + i);
+  const zwei = n => String(n).padStart(2, "0");
+  return `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.` + (mitJahr ? d.getFullYear() : "");
+}
+
+const anderer = typ => (typ === "Push" ? "Pull" : "Push");
+
+// Womit beginnt eine Woche? Mit dem Gegenteil des letzten Trainings davor.
+function startTyp(wochen, key) {
+  const davor = Object.keys(wochen).filter(k => k < key).sort();
+  let typ = "Push";
+  for (const k of davor) {
+    // bei ungerader Anzahl wechselt der Start
+    if (wochen[k] % 2 === 1) typ = anderer(typ);
+  }
+  return typ;
+}
+
+// Zwischen Wochenplan und Training wechseln
+function ansicht(training) {
+  document.getElementById("start").hidden = training;
+  document.getElementById("training").hidden = !training;
+  window.scrollTo(0, 0);
+}
+document.getElementById("start-zurueck").onclick = () => { zeichnen(); ansicht(false); };
+
+function zeichnen() {
+  document.getElementById("zurueck").className = versatz === 0 ? "aktiv" : "";
+  document.getElementById("weiter").className = versatz === 1 ? "aktiv" : "";
+  gewaehlt = null;
+  document.getElementById("tagesplan").innerHTML = "";
+  const wochen = laden();
+  const key = montag(versatz);
+  const anzahl = wochen[key];
+
+  document.getElementById("auswahl").innerHTML = "";
+  for (const n of Object.keys(TAGE).map(Number)) {
+    const b = document.createElement("button");
+    b.textContent = n;
+    if (n === anzahl) b.className = "aktiv";
+    b.onclick = () => { wochen[key] = n; speichern(wochen); zeichnen(); };
+    document.getElementById("auswahl").appendChild(b);
+  }
+
+  document.getElementById("titel").textContent = `Woche vom ${tagDatum(versatz, 0)} bis ${tagDatum(versatz, 6, true)}`;
+  for (const [id, w, text] of [["zurueck", 0, "Diese Woche"], ["weiter", 1, "Nächste Woche"]])
+    document.getElementById(id).textContent = `${text} (${tagDatum(w, 0)} bis ${tagDatum(w, 6)})`;
+  const liste = document.getElementById("plan");
+  liste.innerHTML = "";
+  if (!anzahl) return;
+
+  let typ = startTyp(wochen, key);
+  NAMEN.forEach((name, i) => {
+    const li = document.createElement("li");
+    let was = "Pause";
+    if (TAGE[anzahl].includes(i)) { was = typ; typ = anderer(typ); }
+    li.innerHTML = `<span>${name}, ${tagDatum(versatz, i)}</span><strong>${was}</strong>`;
+    if (was !== "Pause") {
+      const wahl = { datum: `${key}+${i}`, name: `${name}, ${tagDatum(versatz, i)}`, typ: was, nr: TAGE[anzahl].indexOf(i) >> 1 };
+      li.style = "cursor:pointer";
+      if (lesen("beendet")[wahl.datum]) li.innerHTML = li.innerHTML.replace("<strong>", "<strong>✓ ");
+      li.onclick = () => {
+        gewaehlt = { ...wahl, li };
+        liste.querySelectorAll?.("li").forEach(x => x.classList.remove("gewaehlt"));
+        li.classList.add("gewaehlt");
+        tagZeigen();
+        ansicht(true);
+      };
+    }
+    li.className = was.toLowerCase() + (versatz === 0 && i === (new Date().getDay() + 6) % 7 ? " heute" : "");
+    liste.appendChild(li);
+  });
+}
+
+document.getElementById("zurueck").onclick = () => { versatz = 0; zeichnen(); };
+document.getElementById("weiter").onclick = () => { versatz = 1; zeichnen(); };
+
+// Tagesplan: je Platz eine Auswahl, die erste verfügbare Übung gewinnt
+const PLAETZE = {
+  Push: [
+    ["Barbell_Bench_Press_-_Medium_Grip","Dumbbell_Bench_Press","Machine_Bench_Press","Smith_Machine_Bench_Press","Pushups"],
+    ["Cable_Crossover","Butterfly","Incline_Cable_Flye","Dumbbell_Flyes"],
+    ["Dumbbell_Shoulder_Press","Machine_Shoulder_Military_Press","Standing_Military_Press","Smith_Machine_Overhead_Shoulder_Press"],
+    ["Side_Lateral_Raise","Cable_Seated_Lateral_Raise","One-Arm_Side_Laterals","Front_Dumbbell_Raise"],
+    ["Triceps_Pushdown","Triceps_Pushdown_-_Rope_Attachment","Dip_Machine","Dips_-_Triceps_Version"],
+    ["EZ-Bar_Skullcrusher","Cable_Rope_Overhead_Triceps_Extension","Standing_Dumbbell_Triceps_Extension","Machine_Triceps_Extension"]
+  ],
+  Pull: [
+    ["Wide-Grip_Lat_Pulldown","Pullups","Close-Grip_Front_Lat_Pulldown","Chin-Up"],
+    ["Seated_Cable_Rows","Bent_Over_Barbell_Row","One-Arm_Dumbbell_Row","Leverage_Iso_Row","Lying_T-Bar_Row"],
+    ["Face_Pull","Reverse_Machine_Flyes","Reverse_Flyes","Dumbbell_Shrug"],
+    ["Barbell_Curl","Dumbbell_Bicep_Curl","EZ-Bar_Curl","Machine_Bicep_Curl"],
+    ["Hammer_Curls","Preacher_Curl","Standing_Biceps_Cable_Curl","Incline_Dumbbell_Curl"],
+    ["Leg_Press","Leg_Extensions","Seated_Leg_Curl","Standing_Calf_Raises"]
+  ]
+};
+// Vorgaben je Platz: erst schwer, dann lockerer für denselben Muskel
+const SCHWER = { Push: [0, 2], Pull: [0, 1] };
+function vorgabe(typ, platz) {
+  if (SCHWER[typ].includes(platz)) return { art: "schwer", min: 8, max: 10, pause: 120 };
+  return { art: "lockerer, mittleres Gewicht", min: 12, max: 15, pause: 90 };
+}
+const lesen = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+const merken = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+// Erst die Wiederholungen steigern, dann das Gewicht (und umgekehrt zurück)
+function naechsterSchritt(kg, ziel, wertung, v, geraet) {
+  const schritt = geraet === "Kurzhantel" ? 2 : 2.5;
+  if (wertung === "Leicht") {
+    if (ziel < v.max) return { kg, ziel: ziel + 1 };
+    if (kg !== undefined) return { kg: kg + schritt, ziel: v.min };
+  }
+  if (wertung === "Anstrengend" || wertung === "Nicht geschafft") {
+    if (ziel > v.min) return { kg, ziel: ziel - 1 };
+    if (kg !== undefined) return { kg: Math.max(0, kg - schritt), ziel };
+  }
+  return { kg, ziel };
+}
+// Grobe, vorsichtige Schätzfaktoren: Push relativ zum Langhantel-Bankdrücken,
+// Pull relativ zum Latzug. Kurzhanteln gelten pro Hand. Startwerte, keine Messung.
+const FAKTOR = {
+  "Barbell_Bench_Press_-_Medium_Grip":1, "Dumbbell_Bench_Press":0.35, "Machine_Bench_Press":0.8, "Smith_Machine_Bench_Press":0.85,
+  "Cable_Crossover":0.15, "Butterfly":0.4, "Incline_Cable_Flye":0.1, "Dumbbell_Flyes":0.12,
+  "Dumbbell_Shoulder_Press":0.25, "Machine_Shoulder_Military_Press":0.45, "Standing_Military_Press":0.55, "Smith_Machine_Overhead_Shoulder_Press":0.55,
+  "Side_Lateral_Raise":0.08, "Cable_Seated_Lateral_Raise":0.06, "One-Arm_Side_Laterals":0.08, "Front_Dumbbell_Raise":0.08,
+  "Triceps_Pushdown":0.3, "Triceps_Pushdown_-_Rope_Attachment":0.25, "Dip_Machine":0.6,
+  "EZ-Bar_Skullcrusher":0.25, "Cable_Rope_Overhead_Triceps_Extension":0.2, "Standing_Dumbbell_Triceps_Extension":0.2, "Machine_Triceps_Extension":0.3,
+  "Wide-Grip_Lat_Pulldown":1, "Close-Grip_Front_Lat_Pulldown":1, "Seated_Cable_Rows":0.85, "Bent_Over_Barbell_Row":0.8,
+  "One-Arm_Dumbbell_Row":0.35, "Lying_T-Bar_Row":0.5,
+  "Face_Pull":0.3, "Reverse_Machine_Flyes":0.3, "Reverse_Flyes":0.08, "Dumbbell_Shrug":0.3,
+  "Barbell_Curl":0.35, "Dumbbell_Bicep_Curl":0.12, "EZ-Bar_Curl":0.35, "Machine_Bicep_Curl":0.3,
+  "Hammer_Curls":0.14, "Preacher_Curl":0.3, "Standing_Biceps_Cable_Curl":0.3, "Incline_Dumbbell_Curl":0.1
+};
+// Schätzung aus dem ersten selbst eingetragenen Gewicht, immer abgerundet
+function vorschlag(typ, u) {
+  const basis = lesen("basis")[typ];
+  if (!basis || !FAKTOR[u.id]) return undefined;
+  const schritt = u.geraet === "Kurzhantel" ? 2 : 2.5;
+  return Math.floor(basis * FAKTOR[u.id] / schritt) * schritt || undefined;
+}
+function basisSetzen(typ, platz, id, kg) {
+  const basis = lesen("basis");
+  // Die erste Übung zählt; sonst die erste, für die ein Gewicht eingetragen wird
+  if (kg > 0 && FAKTOR[id] && (platz === 0 || !basis[typ])) {
+    basis[typ] = kg / FAKTOR[id];
+    merken("basis", basis);
+  }
+}
+let geschafft = null; // Satz mit Häkchen, wartet auf leicht/okay/anstrengend // Satz, der noch auf seine Bewertung wartet
+
+function element(eltern, tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text !== undefined) e.textContent = text;
+  eltern.appendChild(e);
+  return e;
+}
+function taste(eltern, text, klasse, aktion) {
+  const b = element(eltern, "button", klasse, text);
+  b.onclick = aktion;
+  return b;
+}
+const kgText = kg => (kg === null || kg === undefined ? "Körpergewicht" : `${kg} kg`);
+
+let bearbeitet = null; // erledigter Satz, der gerade korrigiert wird
+
+// Aufwärmen: leichte Sätze nur bei der ersten Übung
+function aufwaermen(ziel, datum, typ) {
+  const karte = element(ziel, "div", "karte warm");
+  element(karte, "h3", "", "Aufwärmen");
+  element(karte, "p", "info", "nur vor der ersten Übung");
+  const fehlt = lesen("fehlt"), getauscht = lesen("getauscht");
+  const frei = PLAETZE[typ][0].filter(id => !fehlt[id]);
+  const u = UEBUNGEN.find(x => x.id === frei[(getauscht[`${datum}|${typ}|0`] || 0) % frei.length]);
+  const schritte = [];
+  if (u) {
+    const kg = u.geraet === "Körpergewicht" ? undefined : lesen("gewicht")[u.id] ?? vorschlag(typ, u);
+    const leicht = anteil => {
+      const schritt = u.geraet === "Kurzhantel" ? 2 : 2.5;
+      return kg ? `ca. ${Math.floor(kg * anteil / schritt) * schritt} kg` : `ca. ${anteil * 100} % vom Arbeitsgewicht`;
+    };
+    if (u.geraet === "Körpergewicht") schritte.push(`${u.name}: 1 lockerer Satz mit wenigen Wiederholungen`);
+    else schritte.push(`${u.name}: 10 Wiederholungen mit ${leicht(0.5)}`, `${u.name}: 5 Wiederholungen mit ${leicht(0.7)}`);
+  }
+  const haken = lesen("aufwaermen");
+  schritte.forEach((text, i) => {
+    const zeile = element(karte, "label", "");
+    const box = element(zeile, "input", "");
+    box.type = "checkbox";
+    box.checked = !!haken[`${datum}|${i}`];
+    box.onchange = () => { haken[`${datum}|${i}`] = box.checked; merken("aufwaermen", haken); };
+    element(zeile, "span", "", text);
+  });
+}
+
+// Schematische Figur (vorne und hinten), trainierte Muskeln leuchten
+function figur(saetzeJe) {
+  const m = (name, form) => {
+    const n = saetzeJe[name] || 0;
+    return form.replace("<", `<`).replace("/>", ` class="m${n ? " an" : ""}" style="opacity:${n ? Math.min(1, 0.45 + n / 10) : 1}"><title>${name}: ${n} Sätze</title></${form.slice(1, form.indexOf(" "))}>`);
+  };
+  const paar = (name, x, y, rx, ry) =>
+    m(name, `<ellipse cx="${60 - x}" cy="${y}" rx="${rx}" ry="${ry}"/>`) + m(name, `<ellipse cx="${60 + x}" cy="${y}" rx="${rx}" ry="${ry}"/>`);
+  const umriss = `<circle class="haut" cx="60" cy="20" r="13"/><path class="haut" d="M35 40 H85 L78 112 H42 Z"/>
+    <path class="haut" d="M34 42 L20 50 L10 120 L19 122 L34 70 Z M86 42 L100 50 L110 120 L101 122 L86 70 Z"/>
+    <path class="haut" d="M42 110 L59 110 L55 228 L44 228 Z M61 110 L78 110 L76 228 L65 228 Z"/>`;
+  const vorne = umriss + paar("Schultern", 27, 48, 9, 9) + paar("Brust", 11, 54, 11, 9) + paar("Bizeps", 34, 70, 6, 13)
+    + paar("Oberschenkel vorne", 10, 140, 8, 27) + paar("Waden", 10, 196, 5, 17);
+  const hinten = umriss + m("Nacken", '<path d="M50 34 H70 L78 46 L60 62 L42 46 Z"/>') + paar("Hintere Schulter", 27, 49, 9, 9)
+    + paar("Rücken", 11, 75, 10, 20) + paar("Trizeps", 34, 70, 6, 13)
+    + paar("Beinrückseite", 10, 145, 8, 26) + paar("Waden", 10, 196, 6, 18);
+  return `<svg class="koerper" viewBox="0 0 260 250" role="img" aria-label="Trainierte Muskeln">
+    <g transform="translate(5,0)">${vorne}<text x="60" y="245">vorne</text></g>
+    <g transform="translate(135,0)">${hinten}<text x="60" y="245">hinten</text></g></svg>`;
+}
+function muskel(u) {
+  if (u.id === "Leg_Press" || u.id === "Leg_Extensions") return "Oberschenkel vorne";
+  if (u.id === "Seated_Leg_Curl") return "Beinrückseite";
+  if (u.id === "Standing_Calf_Raises") return "Waden";
+  if (u.gruppe === "Schultern" && u.typ === "Pull") return "Hintere Schulter";
+  return u.gruppe;
+}
+// Kennzahlen eines Trainings; Volumen = Gewicht mal Wiederholungen der geschafften Sätze
+function auswertung(datum) {
+  const a = { geschafft: 0, verpasst: 0, volumen: 0, wertung: {}, muskeln: {} };
+  for (const [id, liste] of Object.entries(lesen("verlauf"))) {
+    const u = UEBUNGEN.find(x => x.id === id);
+    for (const e of liste.filter(x => x.datum === datum)) {
+      if (e.wertung === "Nicht geschafft") { a.verpasst++; continue; }
+      a.geschafft++;
+      a.volumen += (e.kg || 0) * e.ziel;
+      a.wertung[e.wertung] = (a.wertung[e.wertung] || 0) + 1;
+      if (u) a.muskeln[muskel(u)] = (a.muskeln[muskel(u)] || 0) + 1;
+    }
+  }
+  return a;
+}
+function statistik(karte, datum, typ) {
+  const a = auswertung(datum), gesamt = a.geschafft + a.verpasst;
+  const raster = element(karte, "div", "werte");
+  const wert = (zahl, text) => {
+    const feld = element(raster, "div", "");
+    element(feld, "strong", "", zahl);
+    element(feld, "span", "", text);
+  };
+  wert(`${a.geschafft} / ${PLAETZE[typ].length * 3}`, "Sätze geschafft");
+  wert(gesamt ? `${Math.round(100 * a.geschafft / gesamt)} %` : "–", "Erfolgsquote");
+  wert(`${Math.round(a.volumen).toLocaleString("de-DE")} kg`, "bewegt (Gewicht × Wdh.)");
+  wert(`${a.wertung.Leicht || 0} · ${a.wertung.Okay || 0} · ${a.wertung.Anstrengend || 0}`, "leicht · okay · anstrengend");
+  // Vergleich mit dem letzten beendeten Training gleicher Art (Plätze sind nach Datum sortierbar)
+  const vorher = Object.keys(lesen("beendet")).filter(d => d < datum && lesen("typen")[d] === typ).sort().pop();
+  if (vorher) {
+    const diff = Math.round(a.volumen - auswertung(vorher).volumen);
+    element(karte, "p", "info", `Zum letzten ${typ}-Training: ${diff >= 0 ? "+" : ""}${diff.toLocaleString("de-DE")} kg bewegt`);
+  }
+  element(karte, "div", "").innerHTML = figur(a.muskeln);
+}
+
+function tagZeigen() {
+  if (!gewaehlt) return;
+  const { datum, name, typ, nr } = gewaehlt;
+  const fehlt = lesen("fehlt"), getauscht = lesen("getauscht"), saetze = lesen("saetze");
+  document.getElementById("tagtitel").textContent = `${name}: ${typ}`;
+  const ziel = document.getElementById("tagesplan");
+  ziel.innerHTML = "";
+  const erledigt = Object.values(lesen("verlauf")).flat().filter(e => e.datum === datum).length;
+  document.getElementById("fortschritt").style.width = `${Math.min(100, 100 * erledigt / (PLAETZE[typ].length * 3))}%`;
+  const beendet = lesen("beendet");
+  const markieren = fertig => {
+    const marke = gewaehlt.li?.querySelector?.("strong");
+    if (marke) marke.textContent = fertig ? `✓ ${typ}` : typ;
+  };
+  if (beendet[datum]) {
+    const karte = element(ziel, "div", "karte");
+    element(karte, "h3", "", "Training beendet 💪");
+    statistik(karte, datum, typ);
+    taste(karte, "Wieder öffnen", "klein", () => {
+      delete beendet[datum];
+      merken("beendet", beendet);
+      markieren(false);
+      tagZeigen();
+    });
+    return;
+  }
+  aufwaermen(ziel, datum, typ);
+  PLAETZE[typ].forEach((alle, platz) => {
+    const frei = alle.filter(id => !fehlt[id]);
+    const schluessel = `${datum}|${typ}|${platz}`;
+    const karte = element(ziel, "div", "karte");
+    if (!frei.length) {
+      element(karte, "p", "", "Keine Alternative mehr übrig.");
+      return;
+    }
+    // Beine: jeden Pull-Tag eine andere Übung
+    const start = typ === "Pull" && platz === 5 ? nr : 0;
+    const u = UEBUNGEN.find(x => x.id === frei[(start + (getauscht[schluessel] || 0)) % frei.length]);
+    const v = vorgabe(typ, platz);
+    const zaehler = `${datum}|${u.id}`;
+    const n = saetze[zaehler] || 0;
+    const gewichte = lesen("gewicht"), ziele = lesen("ziele"), verlauf = lesen("verlauf");
+    const zielWdh = Math.min(v.max, Math.max(v.min, ziele[u.id] ?? v.min));
+    const mitGewicht = u.geraet !== "Körpergewicht";
+
+    const foto = element(karte, "img", "foto");
+    foto.alt = "";
+    foto.loading = "lazy";
+    foto.onerror = () => foto.remove();
+    foto.src = `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${u.id}/0.jpg`;
+    element(karte, "h3", "", u.name);
+    element(karte, "p", "info", `${v.art} · ${v.pause} Sekunden Pause`);
+    const eintraege = verlauf[u.id] || [];
+    const frueher = eintraege.filter(e => e.datum !== datum).pop();
+    if (frueher) element(karte, "p", "info", `Letztes Mal: ${kgText(frueher.kg)} × ${frueher.ziel}`);
+
+    for (let i = 1; i <= 3; i++) {
+      if (i <= n) {
+        // erledigter Satz: zeigt, was gemacht wurde
+        const e = eintraege.filter(x => x.datum === datum && x.satz === i).pop();
+        const verpasst = e?.wertung === "Nicht geschafft";
+        const marke = `${zaehler}|${i}`;
+        if (e && bearbeitet === marke) {
+          const zeile = element(karte, "div", "satz bearbeiten");
+          element(zeile, "span", "", `Satz ${i}`);
+          const zahl = (wert, einheit) => {
+            const feld = element(zeile, "label", "");
+            const x = element(feld, "input", "");
+            x.type = "number"; x.min = "0"; x.step = "0.5"; x.value = wert;
+            element(feld, "span", "", ` ${einheit}`);
+            return x;
+          };
+          const kgFeld = mitGewicht ? zahl(e.kg, "kg") : null;
+          const wdhFeld = zahl(e.ziel, "Wdh.");
+          const auswahl = element(zeile, "select", "");
+          for (const w of ["Leicht", "Okay", "Anstrengend", "Nicht geschafft"]) element(auswahl, "option", "", w);
+          auswahl.value = e.wertung;
+          taste(zeile, "Speichern", "aktiv", () => {
+            const alles = lesen("verlauf"), liste = alles[u.id];
+            const stelle = liste.map(x => `${x.datum}|${x.satz}`).lastIndexOf(`${datum}|${i}`);
+            const kg = kgFeld && kgFeld.value !== "" ? Number(kgFeld.value) : e.kg;
+            const wdh = Number(wdhFeld.value) || e.ziel;
+            liste[stelle] = { ...liste[stelle], kg, ziel: wdh, wertung: auswahl.value };
+            // Gewichtsfehler gilt auch für spätere Sätze, die darauf aufbauen (höchstens 5 kg Abstand)
+            const alt = e.kg, baut_auf = x => alt !== null && kg !== alt && x !== kg && Math.abs(x - alt) <= 5;
+            const weiter = x => Math.max(0, x + kg - alt);
+            liste.forEach((x, j) => {
+              if (j > stelle && x.datum === datum && baut_auf(x.kg)) x.kg = weiter(x.kg);
+            });
+            if (stelle < liste.length - 1 && mitGewicht && baut_auf(gewichte[u.id])) {
+              gewichte[u.id] = weiter(gewichte[u.id]);
+              merken("gewicht", gewichte);
+              basisSetzen(typ, platz, u.id, gewichte[u.id]);
+            }
+            merken("verlauf", alles);
+            // War es der letzte Satz, wird auch das nächste Ziel neu berechnet
+            if (stelle === liste.length - 1) {
+              const neu = naechsterSchritt(kg ?? undefined, wdh, auswahl.value, v, u.geraet);
+              if (mitGewicht && neu.kg !== undefined) { gewichte[u.id] = neu.kg; merken("gewicht", gewichte); }
+              ziele[u.id] = neu.ziel;
+              merken("ziele", ziele);
+              if (mitGewicht) basisSetzen(typ, platz, u.id, kg);
+            }
+            bearbeitet = null;
+            tagZeigen();
+          });
+          continue;
+        }
+        const zeile = element(karte, "div", verpasst ? "satz verpasst" : "satz fertig");
+        element(zeile, "span", "", e ? `Satz ${i}: ${kgText(e.kg)} × ${e.ziel}` : `Satz ${i}`);
+        element(zeile, "strong", "", verpasst ? "✗ nicht geschafft" : `✓ ${e?.wertung ?? ""}`);
+        if (e) taste(zeile, "Ändern", "klein", () => { bearbeitet = marke; tagZeigen(); });
+        continue;
+      }
+      if (i > n + 1) {
+        const zeile = element(karte, "div", "satz spaeter");
+        const plan = gewichte[u.id] ?? vorschlag(typ, u);
+        element(zeile, "span", "", `Satz ${i}: ${mitGewicht ? (plan === undefined ? "? kg" : `${plan} kg`) : "Körpergewicht"} × ${zielWdh}`);
+        continue;
+      }
+      // der aktuelle Satz: Gewicht, Zielzahl, Häkchen und Kreuz
+      const zeile = element(karte, "div", "satz");
+      element(zeile, "span", "", `Satz ${i}`);
+      const geschaetzt = gewichte[u.id] === undefined ? vorschlag(typ, u) : undefined;
+      if (mitGewicht) {
+        const feld = element(zeile, "label", "");
+        const eingabe = element(feld, "input", "");
+        eingabe.type = "number";
+        eingabe.step = "0.5";
+        eingabe.min = "0";
+        eingabe.value = gewichte[u.id] ?? geschaetzt ?? "";
+        eingabe.onchange = () => {
+          if (eingabe.value === "") delete gewichte[u.id];
+          else gewichte[u.id] = Number(eingabe.value);
+          merken("gewicht", gewichte);
+          basisSetzen(typ, platz, u.id, gewichte[u.id]);
+          tagZeigen();
+        };
+        element(feld, "span", "", " kg");
+      }
+      element(zeile, "span", "", `× ${zielWdh}`);
+      const knoepfe = element(zeile, "span", "");
+
+      const bewerten = (wertung) => {
+        const kg = gewichte[u.id];
+        const neuesVerlauf = lesen("verlauf");
+        (neuesVerlauf[u.id] ||= []).push({ datum, satz: i, kg: kg ?? null, ziel: zielWdh, wertung });
+        merken("verlauf", neuesVerlauf);
+        const neu = naechsterSchritt(kg, zielWdh, wertung, v, u.geraet);
+        if (mitGewicht && neu.kg !== undefined) {
+          gewichte[u.id] = neu.kg;
+          merken("gewicht", gewichte);
+        }
+        ziele[u.id] = neu.ziel;
+        merken("ziele", ziele);
+        saetze[zaehler] = i;
+        merken("saetze", saetze);
+        geschafft = null;
+        tagZeigen();
+      };
+      // Gewicht muss da sein, ein Vorschlag wird beim Antippen übernommen
+      const bereit = () => {
+        if (mitGewicht && gewichte[u.id] === undefined) {
+          if (geschaetzt === undefined) {
+            hinweis.textContent = "Trag zuerst dein Gewicht ein.";
+            return false;
+          }
+          gewichte[u.id] = geschaetzt;
+          merken("gewicht", gewichte);
+        }
+        if (i < 3) pauseStarten(v.pause);
+        return true;
+      };
+      taste(knoepfe, "✓", "ja", () => { if (bereit()) { geschafft = zaehler; tagZeigen(); } });
+      taste(knoepfe, "✗", "nein", () => { if (bereit()) bewerten("Nicht geschafft"); });
+      const hinweis = element(karte, "p", "info", geschaetzt ? "Gewicht ist ein grober Vorschlag." : "");
+      if (geschafft === zaehler) {
+        const wahl = element(karte, "div", "wertung");
+        for (const wertung of ["Leicht", "Okay", "Anstrengend"]) taste(wahl, wertung, "", () => bewerten(wertung));
+      }
+    }
+    taste(karte, "Besetzt", "klein", () => { getauscht[schluessel] = (getauscht[schluessel] || 0) + 1; merken("getauscht", getauscht); tagZeigen(); });
+    taste(karte, "Gibt's nicht", "klein", () => { fehlt[u.id] = true; merken("fehlt", fehlt); tagZeigen(); });
+  });
+  taste(ziel, "Training beenden", "beenden", () => {
+    beendet[datum] = true;
+    merken("beendet", beendet);
+    merken("typen", { ...lesen("typen"), [datum]: typ });
+    geschafft = null;
+    bearbeitet = null;
+    document.getElementById("stopp").onclick();
+    markieren(true);
+    tagZeigen();
+    window.scrollTo(0, 0);
+  });
+}
+// Löscht alle gespeicherten Daten der App, erst nach Rückfrage
+document.getElementById("alles").onclick = () => {
+  if (!confirm("Wirklich alles löschen? Wochenplan, Gewichte und Verlauf sind dann weg.")) return;
+  try {
+    for (const k of ["wochen", "fehlt", "getauscht", "saetze", "gewicht", "ziele", "verlauf", "basis", "aufwaermen", "beendet", "typen"])
+      localStorage.removeItem(k);
+  } catch {}
+  location.reload();
+};
+document.getElementById("reset").onclick = () => { merken("fehlt", {}); tagZeigen(); };
+
+// Pausentimer: rechnet mit der Endzeit, damit er nach gesperrtem Bildschirm stimmt
+let ende = 0, takt = null, ton = null;
+function pauseStarten(sekunden) {
+  // Ton beim Antippen freischalten, sonst bleibt er auf dem iPhone stumm
+  try { ton ||= new AudioContext(); ton.resume(); } catch {}
+  ende = Date.now() + sekunden * 1000;
+  document.getElementById("timer").hidden = false;
+  clearInterval(takt);
+  takt = setInterval(anzeigen, 250);
+  anzeigen();
+}
+function anzeigen() {
+  const rest = Math.max(0, Math.ceil((ende - Date.now()) / 1000));
+  document.getElementById("zeit").textContent =
+    rest ? `Pause ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}` : "Weiter geht's!";
+  if (rest) return;
+  clearInterval(takt);
+  try {
+    const o = ton.createOscillator();
+    o.connect(ton.destination);
+    o.start();
+    o.stop(ton.currentTime + 0.4);
+  } catch {}
+}
+document.getElementById("stopp").onclick = () => {
+  clearInterval(takt);
+  document.getElementById("timer").hidden = true;
+};
+zeichnen();
+</script>
+</body>
+</html>
