@@ -306,13 +306,22 @@ const kgText = kg => (kg === null || kg === undefined ? "Körpergewicht" : `${kg
 let bearbeitet = null; // erledigter Satz, der gerade korrigiert wird
 
 // Aufwärmen: leichte Sätze nur bei der ersten Übung
+// Abwechslung pro Woche: Woche A und Woche B im Wechsel (Startwoche 21.12.2026 ist A)
+function woche(datum) {
+  const tage = new Date(datum.slice(0, 10) + "T12:00:00") - new Date("2026-12-21T12:00:00");
+  return Math.abs(Math.round(tage / 604800000));
+}
+// Beine wechseln durch alle vier, sonst zwischen den ersten beiden Varianten
+const startPlatz = (datum, typ, platz, nr) =>
+  typ === "Pull" && platz === 5 ? 2 * woche(datum) + nr : woche(datum) % 2;
+
 function aufwaermen(ziel, datum, typ) {
   const karte = element(ziel, "div", "karte warm");
   element(karte, "h3", "", "Aufwärmen");
   element(karte, "p", "info", "nur vor der ersten Übung");
   const fehlt = lesen("fehlt"), getauscht = lesen("getauscht");
   const frei = PLAETZE[typ][0].filter(id => !fehlt[id]);
-  const u = UEBUNGEN.find(x => x.id === frei[(getauscht[`${datum}|${typ}|0`] || 0) % frei.length]);
+  const u = UEBUNGEN.find(x => x.id === frei[(startPlatz(datum, typ, 0, 0) + (getauscht[`${datum}|${typ}|0`] || 0)) % frei.length]);
   const schritte = [];
   if (u) {
     const kg = u.geraet === "Körpergewicht" ? undefined : lesen("gewicht")[u.id] ?? vorschlag(typ, u);
@@ -432,8 +441,7 @@ function tagZeigen() {
       element(karte, "p", "", "Keine Alternative mehr übrig.");
       return;
     }
-    // Beine: jeden Pull-Tag eine andere Übung
-    const start = typ === "Pull" && platz === 5 ? nr : 0;
+    const start = startPlatz(datum, typ, platz, nr);
     const u = UEBUNGEN.find(x => x.id === frei[(start + (getauscht[schluessel] || 0)) % frei.length]);
     const v = vorgabe(typ, platz);
     const zaehler = `${datum}|${u.id}`;
