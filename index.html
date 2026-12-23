@@ -92,7 +92,6 @@
   .raster button.gewaehlt { outline: 2px solid var(--text); }
   .bild { display: block; width: 100%; height: auto; border-radius: 24px; margin: 8px 0 16px; }
   .raster button svg { display: block; width: 20px; height: 10px; margin: 2px auto 0; fill: currentColor; }
-  .zweit { background: transparent; border: 1px solid var(--akzent); color: var(--akzent); }
 </style>
 </head>
 <body>
@@ -201,7 +200,7 @@ function startseite() {
 }
 document.getElementById("zumplan").onclick = () => { zeichnen(); ansicht(false); };
 document.getElementById("plan-zurueck").onclick = startseite;
-document.getElementById("start-zurueck").onclick = () => { korrigieren = null; zeichnen(); ansicht(false); };
+document.getElementById("start-zurueck").onclick = () => { zeichnen(); ansicht(false); };
 
 function zeichnen() {
   document.getElementById("zurueck").className = versatz === 0 ? "aktiv" : "";
@@ -289,7 +288,12 @@ function naechsterSchritt(kg, ziel, wertung, v, geraet) {
     if (ziel < v.max) return { kg, ziel: ziel + 1 };
     if (kg !== undefined) return { kg: kg + schritt, ziel: v.min };
   }
-  if (wertung === "Anstrengend" || wertung === "Nicht geschafft") {
+  // "Nicht geschafft": ziel sind hier die wirklich geschafften Wiederholungen
+  if (wertung === "Nicht geschafft") {
+    if (ziel >= v.min) return { kg, ziel };
+    return { kg: kg === undefined ? kg : Math.max(0, kg - schritt), ziel: v.min };
+  }
+  if (wertung === "Anstrengend") {
     if (ziel > v.min) return { kg, ziel: ziel - 1 };
     if (kg !== undefined) return { kg: Math.max(0, kg - schritt), ziel };
   }
@@ -341,7 +345,7 @@ function taste(eltern, text, klasse, aktion) {
 }
 const kgText = kg => (kg === null || kg === undefined ? "Körpergewicht" : `${kg} kg`);
 
-let korrigieren = null; // beendetes Training, das gerade geändert wird
+let gescheitert = null; // Satz mit Kreuz, wartet auf die geschaffte Zahl
 let bearbeitet = null; // erledigter Satz, der gerade korrigiert wird
 
 // Aufwärmen: leichte Sätze nur bei der ersten Übung
@@ -415,7 +419,7 @@ function auswertung(datum) {
   for (const [id, liste] of Object.entries(lesen("verlauf"))) {
     const u = UEBUNGEN.find(x => x.id === id);
     for (const e of liste.filter(x => x.datum === datum)) {
-      if (e.wertung === "Nicht geschafft") { a.verpasst++; continue; }
+      if (e.wertung === "Nicht geschafft") { a.verpasst++; a.volumen += e.soll ? (e.kg || 0) * e.ziel : 0; continue; }
       a.geschafft++;
       a.volumen += (e.kg || 0) * e.ziel;
       a.wertung[e.wertung] = (a.wertung[e.wertung] || 0) + 1;
@@ -459,12 +463,11 @@ function tagZeigen() {
     const marke = gewaehlt.li?.querySelector?.("strong");
     if (marke) marke.textContent = fertig ? `✓ ${typ}` : typ;
   };
-  if (beendet[datum] && korrigieren !== datum) {
+  if (beendet[datum]) {
     const karte = element(ziel, "div", "karte");
     element(karte, "h3", "", "Training beendet 💪");
     statistik(karte, datum, typ);
-    taste(ziel, "Passt so", "gross", () => { zeichnen(); startseite(); });
-    taste(ziel, "Ändern", "gross zweit", () => { korrigieren = datum; tagZeigen(); window.scrollTo(0, 0); });
+    taste(ziel, "Fertig", "gross", () => { zeichnen(); startseite(); });
     return;
   }
   aufwaermen(ziel, datum, typ);
@@ -550,7 +553,7 @@ function tagZeigen() {
         }
         const zeile = element(karte, "div", verpasst ? "satz verpasst" : "satz fertig");
         element(zeile, "span", "", e ? `Satz ${i}: ${kgText(e.kg)} × ${e.ziel}` : `Satz ${i}`);
-        element(zeile, "strong", "", verpasst ? "✗ nicht geschafft" : `✓ ${e?.wertung ?? ""}`);
+        element(zeile, "strong", "", verpasst ? (e.soll ? `✗ ${e.ziel} von ${e.soll}` : "✗ nicht geschafft") : `✓ ${e?.wertung ?? ""}`);
         if (e) taste(zeile, "Ändern", "klein", () => { bearbeitet = marke; tagZeigen(); });
         continue;
       }
@@ -583,12 +586,12 @@ function tagZeigen() {
       element(zeile, "span", "", `× ${zielWdh}`);
       const knoepfe = element(zeile, "span", "");
 
-      const bewerten = (wertung) => {
+      const bewerten = (wertung, ist) => {
         const kg = gewichte[u.id];
         const neuesVerlauf = lesen("verlauf");
-        (neuesVerlauf[u.id] ||= []).push({ datum, satz: i, kg: kg ?? null, ziel: zielWdh, wertung });
+        (neuesVerlauf[u.id] ||= []).push({ datum, satz: i, kg: kg ?? null, ziel: ist ?? zielWdh, wertung, ...(ist === undefined ? {} : { soll: zielWdh }) });
         merken("verlauf", neuesVerlauf);
-        const neu = naechsterSchritt(kg, zielWdh, wertung, v, u.geraet);
+        const neu = naechsterSchritt(kg, ist ?? zielWdh, wertung, v, u.geraet);
         if (mitGewicht && neu.kg !== undefined) {
           gewichte[u.id] = neu.kg;
           merken("gewicht", gewichte);
@@ -598,6 +601,7 @@ function tagZeigen() {
         saetze[zaehler] = i;
         merken("saetze", saetze);
         geschafft = null;
+        gescheitert = null;
         tagZeigen();
       };
       // Gewicht muss da sein, ein Vorschlag wird beim Antippen übernommen
@@ -613,9 +617,19 @@ function tagZeigen() {
         if (i < 3) pauseStarten(v.pause);
         return true;
       };
-      taste(knoepfe, "✓", "ja", () => { if (bereit()) { geschafft = zaehler; tagZeigen(); } });
-      taste(knoepfe, "✗", "nein", () => { if (bereit()) bewerten("Nicht geschafft"); });
+      taste(knoepfe, "✓", "ja", () => { if (bereit()) { geschafft = zaehler; gescheitert = null; tagZeigen(); } });
+      taste(knoepfe, "✗", "nein", () => { if (bereit()) { gescheitert = zaehler; geschafft = null; tagZeigen(); } });
       const hinweis = element(karte, "p", "info", geschaetzt ? "Gewicht ist ein grober Vorschlag." : "");
+      if (gescheitert === zaehler) {
+        element(karte, "p", "info", "Wie viele Wiederholungen hast du geschafft?");
+        const wahl = element(karte, "div", "satz");
+        const anzahl = element(wahl, "input", "");
+        anzahl.type = "number"; anzahl.min = "0"; anzahl.step = "1"; anzahl.inputMode = "numeric";
+        taste(wahl, "Speichern", "aktiv", () => {
+          if (anzahl.value === "" || Number(anzahl.value) < 0) { anzahl.focus(); return; }
+          bewerten("Nicht geschafft", Math.round(Number(anzahl.value)));
+        });
+      }
       if (geschafft === zaehler) {
         const wahl = element(karte, "div", "wertung");
         for (const wertung of ["Leicht", "Okay", "Anstrengend"]) taste(wahl, wertung, "", () => bewerten(wertung));
@@ -624,9 +638,8 @@ function tagZeigen() {
     taste(karte, "Besetzt", "klein", () => { getauscht[schluessel] = (getauscht[schluessel] || 0) + 1; merken("getauscht", getauscht); tagZeigen(); });
     taste(karte, "Gibt's nicht", "klein", () => { fehlt[u.id] = true; merken("fehlt", fehlt); tagZeigen(); });
   });
-  taste(ziel, beendet[datum] ? "Änderungen übernehmen" : "Training beenden", "beenden", () => {
-    beendet[datum] ||= `${heute()} ${uhrzeit()}`; // beim Ändern bleiben Tag und Uhrzeit
-    korrigieren = null;
+  taste(ziel, "Training beenden", "beenden", () => {
+    beendet[datum] = `${heute()} ${uhrzeit()}`;
     merken("beendet", beendet);
     merken("typen", { ...lesen("typen"), [datum]: typ });
     geschafft = null;
@@ -657,7 +670,7 @@ function trainings() {
     }
     const uebungen = Object.entries(verlauf).map(([id, e]) => ({
       id, saetze: e.filter(x => x.datum === schluessel).sort((a, b) => a.satz - b.satz)
-        .map(x => ({ kg: x.kg, wdh: x.ziel, verpasst: x.wertung === "Nicht geschafft" }))
+        .map(x => ({ kg: x.kg, wdh: x.ziel, verpasst: x.wertung === "Nicht geschafft", teil: !!x.soll }))
     })).filter(u => u.saetze.length);
     liste.push({ tag, zeit, titel: typen[schluessel] ?? "Training", uebungen });
   }
@@ -694,7 +707,7 @@ function kalender() {
     const karte = element(details, "div", "karte");
     element(karte, "h3", "", `${t.titel} am ${deutsch(t.tag)}`);
     const saetze = t.uebungen.flatMap(u => u.saetze);
-    const bewegt = saetze.reduce((summe, x) => summe + (x.verpasst ? 0 : (x.kg || 0) * x.wdh), 0);
+    const bewegt = saetze.reduce((summe, x) => summe + (x.verpasst && !x.teil ? 0 : (x.kg || 0) * x.wdh), 0);
     element(karte, "p", "info", [t.zeit && `beendet um ${t.zeit} Uhr`, `Übungen: ${t.uebungen.length}`, `Sätze: ${saetze.length}`, bewegt && `bewegt: ${bewegt.toLocaleString("de-DE")} kg`].filter(Boolean).join(" · "));
     for (const u of t.uebungen) {
       element(karte, "p", "", uebungName(u.id));
